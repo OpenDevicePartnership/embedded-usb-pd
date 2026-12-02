@@ -5,6 +5,7 @@ use bytemuck::{Pod, Zeroable};
 use pack1::U16LE;
 
 use crate::ucsi::v1_2::{CommandHeaderRaw, COMMAND_LEN};
+use crate::PdError;
 
 /// Data length for the GET_CONNECTOR_STATUS command response
 pub const RESPONSE_DATA_LEN: usize = MAX_VENDOR_DATA_LEN + size_of::<InformationRaw>();
@@ -204,6 +205,65 @@ impl From<Information> for u16 {
     }
 }
 
+impl From<PdError> for Information {
+    fn from(value: PdError) -> Self {
+        match value {
+            PdError::UnrecognizedCommand => Information {
+                unrecognized_command: true,
+                ..Default::default()
+            },
+            PdError::InvalidPort => Information {
+                invalid_connector: true,
+                ..Default::default()
+            },
+            PdError::InvalidParams => Information {
+                invalid_command_args: true,
+                ..Default::default()
+            },
+            PdError::IncompatiblePartner => Information {
+                incompatible_partner: true,
+                ..Default::default()
+            },
+            PdError::CcCommunication => Information {
+                cc_comm: true,
+                ..Default::default()
+            },
+            PdError::DeadBattery => Information {
+                dead_battery: true,
+                ..Default::default()
+            },
+            PdError::ContractNegociation => Information {
+                contract_failure: true,
+                ..Default::default()
+            },
+            PdError::Overcurrent => Information {
+                overcurrent: true,
+                ..Default::default()
+            },
+            PdError::SwapRejectedPartner => Information {
+                port_partner_rejected_swap: true,
+                ..Default::default()
+            },
+            PdError::HardReset => Information {
+                hard_reset: true,
+                ..Default::default()
+            },
+            PdError::PolicyConflict => Information {
+                ppm_policy_conflict: true,
+                ..Default::default()
+            },
+            PdError::SwapRejected => Information {
+                swap_rejected: true,
+                ..Default::default()
+            },
+            _ => Information {
+                undefined: true,
+                ..Default::default()
+            },
+        }
+    }
+}
+
 /// Response data
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -279,6 +339,105 @@ mod test {
             encoded
         );
         assert_eq!(Args::from(bytemuck::must_cast::<_, ArgsRaw>(encoded)), args);
+    }
+
+    #[test]
+    fn test_information_from_pd_error() {
+        let all_errors = [
+            PdError::InvalidController,
+            PdError::InvalidResponse,
+            PdError::UnrecognizedCommand,
+            PdError::InvalidPort,
+            PdError::InvalidParams,
+            PdError::IncompatiblePartner,
+            PdError::CcCommunication,
+            PdError::DeadBattery,
+            PdError::ContractNegociation,
+            PdError::Overcurrent,
+            PdError::SwapRejectedPartner,
+            PdError::HardReset,
+            PdError::PolicyConflict,
+            PdError::SwapRejected,
+            PdError::ReverseCurrent,
+            PdError::SetSinkPath,
+            PdError::Busy,
+            PdError::Timeout,
+            PdError::Failed,
+            PdError::InvalidMode,
+            PdError::Serialize,
+            PdError::InProgress,
+            PdError::Rejected,
+        ];
+
+        for error in all_errors {
+            // Use a match statement so any unhandled variants will cause a compile-time error.
+            let expected = match error {
+                PdError::UnrecognizedCommand => Information {
+                    unrecognized_command: true,
+                    ..Default::default()
+                },
+                PdError::InvalidPort => Information {
+                    invalid_connector: true,
+                    ..Default::default()
+                },
+                PdError::InvalidParams => Information {
+                    invalid_command_args: true,
+                    ..Default::default()
+                },
+                PdError::IncompatiblePartner => Information {
+                    incompatible_partner: true,
+                    ..Default::default()
+                },
+                PdError::CcCommunication => Information {
+                    cc_comm: true,
+                    ..Default::default()
+                },
+                PdError::DeadBattery => Information {
+                    dead_battery: true,
+                    ..Default::default()
+                },
+                PdError::ContractNegociation => Information {
+                    contract_failure: true,
+                    ..Default::default()
+                },
+                PdError::Overcurrent => Information {
+                    overcurrent: true,
+                    ..Default::default()
+                },
+                PdError::SwapRejectedPartner => Information {
+                    port_partner_rejected_swap: true,
+                    ..Default::default()
+                },
+                PdError::HardReset => Information {
+                    hard_reset: true,
+                    ..Default::default()
+                },
+                PdError::PolicyConflict => Information {
+                    ppm_policy_conflict: true,
+                    ..Default::default()
+                },
+                PdError::SwapRejected => Information {
+                    swap_rejected: true,
+                    ..Default::default()
+                },
+                PdError::InvalidController
+                | PdError::InvalidResponse
+                | PdError::ReverseCurrent
+                | PdError::SetSinkPath
+                | PdError::Busy
+                | PdError::Timeout
+                | PdError::Failed
+                | PdError::InvalidMode
+                | PdError::Serialize
+                | PdError::InProgress
+                | PdError::Rejected => Information {
+                    undefined: true,
+                    ..Default::default()
+                },
+            };
+
+            assert_eq!(Information::from(error), expected);
+        }
     }
 
     #[test]
