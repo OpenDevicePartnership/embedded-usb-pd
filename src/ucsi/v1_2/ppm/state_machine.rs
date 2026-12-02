@@ -57,6 +57,8 @@ pub enum Output<'a, T: PortId> {
     OpmNotifyBusy,
     /// Notify OPM that command failed with an error
     OpmNotifyCommandError,
+    /// Notify OPM that the command was cancelled
+    OpmNotifyCommandCancel,
 }
 
 pub type GlobalOutput<'a> = Output<'a, GlobalPortId>;
@@ -126,6 +128,9 @@ impl<T: PortId> StateMachine<T> {
                 (ProcessingCommand, Some(ExecuteCommand(cmd)))
             }
 
+            // Cancel commands are dropped if there's no ongoing command to cancel
+            (Idle, Command(ucsi::Command::PpmCommand(ucsi::ppm::Command::Cancel))) => (Idle, None),
+
             // Busy transitions
             (Busy, BusyChanged) => (Idle, None),
             (Busy, CommandComplete) => (Busy, Some(OpmNotifyBusy)),
@@ -149,11 +154,15 @@ impl<T: PortId> StateMachine<T> {
             (Idle, Command(cmd)) if self.notification_enabled => (ProcessingCommand, Some(ExecuteCommand(cmd))),
 
             // ProcessingCommand transitions
-            (ProcessingCommand, CommandComplete | Command(ucsi::Command::PpmCommand(ucsi::ppm::Command::Cancel))) => {
+            (ProcessingCommand, CommandComplete) => {
                 // If we're here, notification have to be enabled because this is either the command complete for a set notification,
                 // or it's for a different command which means that set notification was already executed
                 self.notification_enabled = true;
                 (WaitForCommandCompleteAck, Some(OpmNotifyCommandComplete))
+            }
+            (ProcessingCommand, Command(ucsi::Command::PpmCommand(ucsi::ppm::Command::Cancel))) => {
+                self.notification_enabled = true;
+                (Idle, Some(OpmNotifyCommandCancel))
             }
             (ProcessingCommand, CommandError) => (Idle, Some(OpmNotifyCommandError)),
 
@@ -163,6 +172,9 @@ impl<T: PortId> StateMachine<T> {
             {
                 (Idle, Some(AckComplete(args.ack)))
             }
+
+            // Cancel commands are dropped if there's no ongoing command to cancel
+            (state, Command(ucsi::Command::PpmCommand(ucsi::ppm::Command::Cancel))) => (state, None),
 
             // Invalid transition
             _ => {
@@ -322,8 +334,13 @@ mod test {
         assert_eq!(sm.state(), State::ProcessingCommand);
 
         let res = sm.consume(Input::Command(&Command::PpmCommand(ppm::Command::Cancel)));
-        assert_eq!(res, Ok(Some(Output::OpmNotifyCommandComplete)));
-        assert_eq!(sm.state(), State::WaitForCommandCompleteAck)
+        assert_eq!(res, Ok(Some(Output::OpmNotifyCommandCancel)));
+        assert_eq!(sm.state(), State::Idle);
+
+        // Cancel commands should be dropped if there's no command in progress
+        let res = sm.consume(Input::Command(&Command::PpmCommand(ppm::Command::Cancel)));
+        assert_eq!(res, Ok(None));
+        assert_eq!(sm.state(), State::Idle)
     }
 
     /// Test that a command failing with an error transitions correctly when notification is enabled
