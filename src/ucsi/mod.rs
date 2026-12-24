@@ -19,6 +19,7 @@ pub const COMMAND_LEN: usize = 8;
 /// Ucsi opcodes, see spec for more detail
 #[repr(u8)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum CommandType {
     PpmReset = 0x01,
     Cancel,
